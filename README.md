@@ -84,6 +84,7 @@ s3://<bucket>/bronze/gharchive/date=YYYY-MM-DD/hour=H/part-000.parquet
 
 This layer is useful because it gives us a reliable replay point. If the silver or gold logic changes later, the downstream tables can be rebuilt from bronze.
 
+
 ### Silver
 
 Silver is the cleaned event model. This is where timestamps are parsed, event IDs are deduplicated, bot flags are added, and columns are typed properly.
