@@ -127,7 +127,7 @@ GET /api/gh/top-pr-repos?preset=7d&limit=10
 Supported dashboard presets:
 
 ```text
-1h, 4h, 24h, 7d, 30d, max
+4h, 24h, 7d, 30d, max
 ```
 
 Short presets use hourly aggregates. Longer presets use daily aggregates.
