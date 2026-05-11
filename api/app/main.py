@@ -2,8 +2,8 @@ from collections import defaultdict
 from datetime import datetime
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-
 from app.db import dashboard_connection
+
 from app.models import (
     EventTypeRow,
     EventTypeSeriesResponse,
@@ -17,6 +17,7 @@ from app.models import (
     TopPushUserRow,
     TopPushUsersResponse,
 )
+
 from app.settings import get_settings
 from app.time_filters import Preset, is_short_preset, resolve_range_from_clock, resolve_short_range_from_data
 
