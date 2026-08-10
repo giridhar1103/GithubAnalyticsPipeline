@@ -58,6 +58,7 @@ def build_cache(bucket: str, database_path: str, region: str) -> None:
         previous.unlink()
 
 
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bucket", required=True)
