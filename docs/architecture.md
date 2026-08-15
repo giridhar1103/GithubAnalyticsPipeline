@@ -5,6 +5,7 @@
 The platform uses a Medallion architecture for GitHub event analytics. Raw hourly GHArchive files are converted into bronze Parquet partitions, cleaned into a silver event model, aggregated into gold dashboard tables, and served through a low-latency DuckDB cache behind a FastAPI service.
 
 
+
 ```text
 GHArchive -> Prefect -> S3 Bronze -> Glue PySpark -> S3 Silver -> Glue PySpark -> S3 Gold -> Athena
                                                                                          |
