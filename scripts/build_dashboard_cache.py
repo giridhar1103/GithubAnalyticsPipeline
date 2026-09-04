@@ -5,7 +5,6 @@ from pathlib import Path
 
 import duckdb
 
-
 TABLES = [
     "event_type_daily",
     "event_type_hourly",
