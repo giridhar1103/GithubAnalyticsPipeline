@@ -67,3 +67,5 @@ Run:
 MSCK REPAIR TABLE github_analytics.bronze_gharchive_events;
 MSCK REPAIR TABLE github_analytics.silver_events;
 ```
+
+For the gold tables, run the `MSCK REPAIR` lines at the end of `sql/gold_tables.sql`.

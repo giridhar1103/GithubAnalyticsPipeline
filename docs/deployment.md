@@ -36,7 +36,8 @@ terraform init
 terraform plan \
   -var="aws_region=us-east-1" \
   -var="project_name=github-analytics" \
-  -var="api_image=<aws_account_id>.dkr.ecr.us-east-1.amazonaws.com/github-analytics-api:latest"
+  -var="api_image=<aws_account_id>.dkr.ecr.us-east-1.amazonaws.com/github-analytics-api:latest" \
+  -var="frontend_origins=https://<your_frontend_domain_here>"
 terraform apply
 ```
 
@@ -53,6 +54,7 @@ Open Athena and run:
 
 ```text
 sql/athena_tables.sql
+sql/gold_tables.sql
 sql/gold_views.sql
 ```
 
