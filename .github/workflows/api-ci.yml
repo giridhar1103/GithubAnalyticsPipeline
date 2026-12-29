@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - "api/**"
+      - "ingestion/**"
       - "tests/**"
   push:
     branches: ["main"]
     paths:
       - "api/**"
+      - "ingestion/**"
       - "tests/**"
 
 jobs:
@@ -22,6 +24,6 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -r api/requirements.txt
-          pip install pytest httpx
+          pip install pytest httpx pyarrow==18.1.0
       - name: Run tests
         run: pytest tests
