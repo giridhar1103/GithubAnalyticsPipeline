@@ -1,242 +1,119 @@
 # GitHub Analytics Pipeline
 
-This project is a cloud-native analytics pipeline for GHArchive data. The idea is simple: GitHub publishes public event data every hour, and this system turns those raw hourly files into clean analytics tables, fast API responses, and dashboard-ready metrics.
+[![api-ci](https://github.com/giridhar1103/GithubAnalyticsPipeline/actions/workflows/api-ci.yml/badge.svg)](https://github.com/giridhar1103/GithubAnalyticsPipeline/actions/workflows/api-ci.yml)
+[![docker-build](https://github.com/giridhar1103/GithubAnalyticsPipeline/actions/workflows/docker-build.yml/badge.svg)](https://github.com/giridhar1103/GithubAnalyticsPipeline/actions/workflows/docker-build.yml)
+[![terraform](https://github.com/giridhar1103/GithubAnalyticsPipeline/actions/workflows/terraform.yml/badge.svg)](https://github.com/giridhar1103/GithubAnalyticsPipeline/actions/workflows/terraform.yml)
 
-I built it like a real data engineering project instead of just writing one script that downloads data. The pipeline has a bronze, silver, and gold data model, runs batch processing with Prefect and Glue, stores data in S3, exposes analytics through FastAPI, and includes Terraform and CI workflows so the whole thing can be deployed in a repeatable way.
+A data platform on AWS that turns the public GitHub event stream into analytics tables and a fast API.
 
-## What The Project Does
+[GHArchive](https://www.gharchive.org) publishes every public GitHub event as one compressed file per hour. This project loads those files into an S3 data lake, cleans and aggregates them with Glue, and serves the results through FastAPI. It answers questions like:
 
-At a high level, the project answers questions like:
+- How many events happened in the last day, week or month, and of what kind?
+- Who pushes the most code?
+- Which organizations and repositories get the most pull request activity?
 
-- How many GitHub events happened in a selected time window?
-- Which event types are most common?
-- Which users are pushing the most code?
-- Which organizations and repositories are getting the most pull request activity?
-- How does activity change by hour or by day?
+There is no hosted demo. The code, infrastructure and docs are all here.
 
-The frontend should not know anything about S3, Athena, Glue, or DuckDB. It just calls clean REST endpoints like:
+## Architecture
 
-```text
-/api/gh/summary?preset=7d
-/api/gh/event-types?preset=7d
-/api/gh/top-push-users?preset=7d
-```
+![Data flow from GHArchive to the dashboard](images/github_analytics_Architecture.png)
 
-Everything behind those endpoints is handled by the data pipeline.
+| Step | Service | What it does |
+| --- | --- | --- |
+| Ingest | Prefect | Finds missing hours, downloads them and writes Parquet to S3 |
+| Bronze | S3 | One Parquet file per hour, close to the source |
+| Silver | Glue PySpark | Parsed timestamps, unique events, bot flag |
+| Gold | Glue PySpark | Eight small tables shaped for the dashboard |
+| Explore | Athena | SQL over the lake for checks and one-off questions |
+| Serve | DuckDB and FastAPI | A local copy of gold behind a REST API |
+| Run | EC2, Nginx, load balancer | The API in Docker, open to the web |
 
-## System Walkthrough
+Terraform creates the AWS resources, GitHub Actions tests and builds, and CloudWatch holds the log groups and an alarm.
 
-The source data comes from GHArchive:
+<details>
+<summary>Deployment and monitoring diagram</summary>
 
-```text
-https://data.gharchive.org/YYYY-MM-DD-H.json.gz
-```
+![CI/CD, Terraform and monitoring](images/devops.png)
 
-Each file contains one hour of public GitHub events. The pipeline checks which hourly files are ready, downloads the missing ones, converts them into Parquet, and uploads them into S3.
+![Legend](images/legend.png)
 
-The full path looks like this:
+</details>
 
-```text
-GHArchive hourly files
-  -> Prefect ingestion flow
-  -> S3 bronze Parquet
-  -> Glue Data Catalog
-  -> Glue PySpark silver transformation
-  -> S3 silver event model
-  -> Glue PySpark gold aggregation
-  -> S3 gold dashboard tables
-  -> Athena analytical warehouse
-  -> DuckDB dashboard cache
-  -> FastAPI Docker service
-  -> Nginx and AWS Load Balancer
-  -> React dashboard
-```
+## Design choices
 
-The reason for this design is separation of responsibility. S3 stores the lake, Glue handles distributed transforms, Athena gives a serverless SQL layer, DuckDB makes dashboard serving fast, FastAPI owns the product API, and the frontend only renders the experience.
+**Bronze can be replayed.** If the cleaning or metric logic changes, silver and gold are rebuilt from bronze without downloading anything again.
 
-## Architecture 
+**Each hour is loaded once.** A `_SUCCESS` file is written after the Parquet upload. A retry skips finished hours and redoes unfinished ones.
 
-(_please open image seperately for a clear image_)
+**Athena and DuckDB do different jobs.** Athena suits large scans and checks, and charges for data read. A dashboard sends many small requests, so the API reads a local DuckDB file instead.
 
-The main architecture diagram shows the full data path from GHArchive ingestion to the dashboard API and frontend.
+**The API never sees half a build.** The cache is built in a separate file, checked for empty tables and then moved into place.
 
-![GitHub Analytics Architecture](images/github_analytics_Architecture.png)
+**The frontend only knows the API.** S3 paths, table names and SQL stay on the server.
 
-How CI/CD, container builds, Terraform, monitoring, and runtime services fit around the data platform:
+## API
 
-![DevOps and Deployment Architecture](images/devops.png)
+| Endpoint | Returns |
+| --- | --- |
+| `GET /health` | Whether the database opens |
+| `GET /api/gh/summary` | Total events |
+| `GET /api/gh/event-types` | Events by type |
+| `GET /api/gh/event-types-daily` | Events by type over time |
+| `GET /api/gh/top-push-users` | Users ranked by pushes |
+| `GET /api/gh/top-pr-orgs` | Organizations ranked by pull request events |
+| `GET /api/gh/top-pr-repos` | Repositories ranked by pull request events |
 
-Legend:
-
-![Architecture Legend](images/legend.png)
-
-## Data Lake Design
-
-The data lake follows a Medallion model.
-
-### Bronze
-
-Bronze is the first structured copy of the data. It is still close to the original GHArchive event stream, but stored as partitioned Parquet instead of compressed JSON.
-
-```text
-s3://<bucket>/bronze/gharchive/date=YYYY-MM-DD/hour=H/part-000.parquet
-```
-
-This layer is useful because it gives us a reliable replay point. If the silver or gold logic changes later, the downstream tables can be rebuilt from bronze.
-
-### Silver
-
-Silver is the cleaned event model. This is where timestamps are parsed, event IDs are deduplicated, bot flags are added, and columns are typed properly.
-
-```text
-s3://<bucket>/silver/events/event_day=YYYY-MM-DD/hour=H/
-```
-
-This is the table I would use for exploratory analysis or for creating new metrics.
-
-### Gold
-
-Gold is the dashboard layer. It stores pre-aggregated tables so that the API does not need to scan raw event-level data on every request.
-
-```text
-s3://<bucket>/gold/event_type_daily/
-s3://<bucket>/gold/event_type_hourly/
-s3://<bucket>/gold/push_user_daily/
-s3://<bucket>/gold/pr_org_daily/
-s3://<bucket>/gold/pr_repo_daily/
-```
-
-These tables are intentionally small and shaped around the dashboard.
-
-## API Layer
-
-The FastAPI service reads from a local DuckDB dashboard cache. DuckDB is built from the gold Parquet tables and gives the API predictable low-latency reads.
-
-Current endpoints:
-
-```text
-GET /health
-GET /api/gh/summary?preset=7d
-GET /api/gh/event-types?preset=7d
-GET /api/gh/event-types-daily?preset=7d
-GET /api/gh/top-push-users?preset=7d&limit=10
-GET /api/gh/top-pr-orgs?preset=7d&limit=10
-GET /api/gh/top-pr-repos?preset=7d&limit=10
-```
-
-Supported dashboard presets:
-
-```text
-4h, 24h, 7d, 30d, max
-```
-
-Short presets use hourly aggregates. Longer presets use daily aggregates.
-
-## Why DuckDB If Athena Already Exists?
-
-Athena is great for warehouse queries, validation, and backfills. It is not always the best choice for a dashboard request that should return quickly every time.
-
-So the project uses both:
-
-- Athena for serverless SQL on S3
-- DuckDB as a compact serving cache for FastAPI
-
-That keeps the architecture practical. The data lake remains the source of truth, while the API gets a fast local database optimized for dashboard reads.
-
-## Local API Development
+Every `/api/gh` endpoint takes `preset`: `1h`, `4h`, `24h`, `7d`, `30d` or `max`. The rankings also take `limit`, from 1 to 50.
 
 ```bash
-cd api
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-export DASHBOARD_DB_PATH=../data/dashboard.duckdb
-export FRONTEND_ORIGINS=http://localhost:5173
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+curl "http://localhost:8000/api/gh/top-pr-repos?preset=7d&limit=5"
 ```
 
-## Docker
+## Repository layout
+
+```text
+ingestion/    Prefect flow and Parquet writer
+glue_jobs/    PySpark jobs: bronze to silver, silver to gold
+sql/          Athena tables, views and data quality checks
+scripts/      Builds the DuckDB cache from gold
+api/          FastAPI service and Dockerfile
+infra/        Terraform modules and the prod environment
+tests/        API and ingestion tests
+docs/         Architecture, deployment, operations, metrics
+```
+
+## Run the tests
+
+You need Python 3.12. No AWS account is required.
 
 ```bash
-docker build -t github-analytics-api ./api
-docker run --rm -p 8000:8000 \
-  -e DASHBOARD_DB_PATH=/data/dashboard.duckdb \
-  -e FRONTEND_ORIGINS=https://<your_frontend_domain_here> \
-  -v $(pwd)/data:/data \
-  github-analytics-api
+python -m venv .venv && source .venv/bin/activate
+pip install -r api/requirements.txt pytest httpx pyarrow==18.1.0
+pytest tests
 ```
 
-## Terraform Deployment
+## Deploy
+
+The short version is below. The [deployment guide](docs/deployment.md) has every step.
 
 ```bash
 cd infra/envs/prod
 terraform init
-terraform plan \
-  -var="aws_region=us-east-1" \
-  -var="project_name=github-analytics"
-terraform apply
+terraform apply \
+  -var="api_image=<aws_account_id>.dkr.ecr.us-east-1.amazonaws.com/github-analytics-api:latest" \
+  -var="frontend_origins=https://<your_frontend_domain_here>"
 ```
 
-The Terraform code provisions the main AWS pieces used by the platform:
+This creates resources that cost money. EC2 and the load balancer charge by the hour, Glue by job run time, and Athena by data scanned. For a trial, load a few days of data and run `terraform destroy` afterwards.
 
-- S3 data lake bucket
-- IAM roles and instance profile
-- Glue database and jobs
-- EC2 API host
-- Application Load Balancer
-- CloudWatch log groups and alarm skeletons
+## Docs
 
-## Running The Pipeline
-
-Deploy the ingestion flow:
-
-```bash
-cd ingestion
-pip install -r requirements.txt
-export AWS_REGION=us-east-1
-export S3_BUCKET=<your_bucket_here>
-prefect deploy --all
-prefect worker start --pool github-analytics
-```
-
-Run the Glue jobs for a processing date:
-
-```bash
-aws glue start-job-run \
-  --job-name github-analytics-bronze-to-silver \
-  --arguments '{"--S3_BUCKET":"<your_bucket_here>","--PROCESS_DATE":"2026-04-26"}'
-
-aws glue start-job-run \
-  --job-name github-analytics-silver-to-gold \
-  --arguments '{"--S3_BUCKET":"<your_bucket_here>","--PROCESS_DATE":"2026-04-26"}'
-```
-
-Refresh the DuckDB cache:
-
-```bash
-python scripts/build_dashboard_cache.py \
-  --bucket <your_bucket_here> \
-  --database-path /opt/github-analytics/data/dashboard.duckdb
-```
-
-## Cost Considerations
-
-Most of the development work can be done locally with Python, DuckDB, FastAPI, Docker, and Terraform without paying for compute. Costs mainly start when AWS resources are created and left running. EC2 and the Application Load Balancer can create hourly charges, Glue jobs charge based on worker runtime, Athena charges by data scanned, and S3 charges for storage, requests, and transfer. CloudWatch logs and metrics can also add small recurring costs depending on retention and volume. To keep costs controlled, I would process a limited date range while testing, store data as Parquet, keep Glue workers small, use short log retention, apply S3 lifecycle rules, and stop compute resources when they are not needed.
-
-## Documentation
-
-- [Architecture](docs/architecture.md)
-- [Deployment Guide](docs/deployment.md)
-- [Data Quality](docs/data_quality.md)
-- [Metrics Catalog](docs/metrics_catalog.md)
-- [Operations Runbook](docs/operations.md)
-
-## Live Project
-
-Check my full working project hosted on my website: [https://giriworks.com/github_analytics](https://giriworks.com/github_analytics)
+- [Architecture](docs/architecture.md): each layer in detail, with table schemas
+- [Deployment guide](docs/deployment.md)
+- [Operations runbook](docs/operations.md)
+- [Data quality](docs/data_quality.md)
+- [Metrics catalog](docs/metrics_catalog.md)
 
 ---
 
-Built and maintained by **Giridhar Achuthananda**  
-Portfolio: [giriworks.com](https://giriworks.com)  
-Project: GitHub Analytics Pipeline
+Built by **Giridhar Achuthananda** · [giriworks.com](https://giriworks.com)
