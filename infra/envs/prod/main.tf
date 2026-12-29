@@ -37,6 +37,7 @@ module "api" {
   instance_type       = var.api_instance_type
   api_image           = var.api_image
   dashboard_bucket    = module.data_lake.bucket_name
+  frontend_origins    = var.frontend_origins
   instance_profile    = module.iam.ec2_instance_profile_name
   allowed_cidr_blocks = var.allowed_cidr_blocks
 }

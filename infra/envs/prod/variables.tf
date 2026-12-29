@@ -22,3 +22,9 @@ variable "allowed_cidr_blocks" {
   type    = list(string)
   default = ["0.0.0.0/0"]
 }
+
+variable "frontend_origins" {
+  description = "Browser origins allowed to call the API, comma separated"
+  type        = string
+  default     = "http://localhost:5173"
+}

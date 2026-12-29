@@ -43,6 +43,7 @@ resource "aws_instance" "api" {
   user_data = templatefile("${path.module}/user_data.sh", {
     api_image        = var.api_image
     dashboard_bucket = var.dashboard_bucket
+    frontend_origins = var.frontend_origins
   })
 
   tags = {

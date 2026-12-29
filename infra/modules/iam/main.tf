@@ -4,9 +4,9 @@ resource "aws_iam_role" "glue" {
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect = "Allow"
+      Effect    = "Allow"
       Principal = { Service = "glue.amazonaws.com" }
-      Action = "sts:AssumeRole"
+      Action    = "sts:AssumeRole"
     }]
   })
 }
@@ -19,13 +19,13 @@ resource "aws_iam_role_policy" "glue" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect = "Allow"
-        Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket"]
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket"]
         Resource = [var.bucket_arn, "${var.bucket_arn}/*"]
       },
       {
-        Effect = "Allow"
-        Action = ["glue:*", "logs:*", "cloudwatch:PutMetricData"]
+        Effect   = "Allow"
+        Action   = ["glue:*", "logs:*", "cloudwatch:PutMetricData"]
         Resource = "*"
       }
     ]
@@ -38,9 +38,9 @@ resource "aws_iam_role" "ec2" {
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect = "Allow"
+      Effect    = "Allow"
       Principal = { Service = "ec2.amazonaws.com" }
-      Action = "sts:AssumeRole"
+      Action    = "sts:AssumeRole"
     }]
   })
 }
@@ -53,13 +53,13 @@ resource "aws_iam_role_policy" "ec2" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect = "Allow"
-        Action = ["s3:GetObject", "s3:PutObject", "s3:ListBucket"]
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:ListBucket"]
         Resource = [var.bucket_arn, "${var.bucket_arn}/*"]
       },
       {
-        Effect = "Allow"
-        Action = ["cloudwatch:PutMetricData", "logs:CreateLogStream", "logs:PutLogEvents"]
+        Effect   = "Allow"
+        Action   = ["cloudwatch:PutMetricData", "logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = "*"
       }
     ]

@@ -21,3 +21,7 @@ variable "instance_profile" {
 variable "allowed_cidr_blocks" {
   type = list(string)
 }
+
+variable "frontend_origins" {
+  type = string
+}

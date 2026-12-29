@@ -16,7 +16,7 @@ docker run -d \
   --restart always \
   -p 127.0.0.1:8000:8000 \
   -e DASHBOARD_DB_PATH=/data/dashboard.duckdb \
-  -e FRONTEND_ORIGINS=https://<your_frontend_domain_here> \
+  -e FRONTEND_ORIGINS="${frontend_origins}" \
   -v /opt/github-analytics/data:/data \
   ${api_image}
 
