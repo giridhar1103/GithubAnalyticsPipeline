@@ -1,6 +1,10 @@
 name: docker-build
 
 on:
+  pull_request:
+    paths:
+      - "api/**"
+      - ".github/workflows/docker-build.yml"
   push:
     branches: ["main"]
     paths:
@@ -13,17 +17,31 @@ jobs:
     permissions:
       id-token: write
       contents: read
+    env:
+      AWS_REGION: us-east-1
+      # Set both repository variables to push to ECR. Without them the image is only built.
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Build
+        run: docker build -t github-analytics-api:latest ./api
+
       - name: Configure AWS credentials
+        if: github.event_name == 'push' && env.AWS_ROLE_ARN != ''
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::<aws_account_id>:role/<github_actions_role_here>
-          aws-region: us-east-1
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
       - name: Login to ECR
+        if: github.event_name == 'push' && env.AWS_ROLE_ARN != ''
         uses: aws-actions/amazon-ecr-login@v2
-      - name: Build and push
+
+      - name: Push
+        if: github.event_name == 'push' && env.AWS_ROLE_ARN != ''
         run: |
-          IMAGE="<aws_account_id>.dkr.ecr.us-east-1.amazonaws.com/github-analytics-api:latest"
-          docker build -t "$IMAGE" ./api
+          IMAGE="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/github-analytics-api:latest"
+          docker tag github-analytics-api:latest "$IMAGE"
           docker push "$IMAGE"
